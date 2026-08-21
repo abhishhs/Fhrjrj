@@ -14,61 +14,38 @@ android {
         versionName "1.0.0"
 
         vectorDrawables.useSupportLibrary = true
+        testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
     }
 
     sourceSets {
         main {
-            assets {
-                srcDirs = ['src/main/assets']
-            }
-            java {
-                srcDirs = ['src/main/java']
-            }
-            res {
-                srcDirs = ['src/main/res']
-            }
             manifest.srcFile 'src/main/AndroidManifest.xml'
-        }
-    }
-
-    splits {
-        abi {
-            enable false
-            reset()
-            universalApk false
-        }
-        density {
-            enable false
-            reset()
+            java.srcDirs = ['src/main/java']
+            res.srcDirs = ['src/main/res']
+            assets.srcDirs = ['src/main/assets']
         }
     }
 
     signingConfigs {
         debug {
-            // Default Android debug keystore
-        }
-        release {
-            if (file('release.keystore').exists()) {
-                storeFile file('release.keystore')
-                storePassword 'paisa123456'
-                keyAlias 'paisa_key'
-                keyPassword 'paisa123456'
-            } else {
-                initWith(signingConfigs.debug)
-            }
+            // Built-in debug key for hassle-free installation on any device
         }
     }
 
     buildTypes {
+        debug {
+            debuggable true
+            minifyEnabled false
+            shrinkResources false
+            signingConfig signingConfigs.debug
+            applicationIdSuffix ""
+            versionNameSuffix "-debug"
+        }
         release {
             minifyEnabled false
             shrinkResources false
-            signingConfig signingConfigs.release
-            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
-        }
-        debug {
-            debuggable true
             signingConfig signingConfigs.debug
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }
     }
 
@@ -95,6 +72,7 @@ dependencies {
     implementation 'androidx.recyclerview:recyclerview:1.3.2'
     implementation 'androidx.cardview:cardview:1.0.0'
     implementation 'androidx.swiperefreshlayout:swiperefreshlayout:1.1.0'
+    implementation 'androidx.core:core:1.12.0'
 }
 
 

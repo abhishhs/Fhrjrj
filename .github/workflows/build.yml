@@ -1,4 +1,4 @@
-name: Build Pure Native Android APK (Java & XML)
+name: Build Universal Standalone Debug APK
 
 on:
   push:
@@ -16,12 +16,25 @@ permissions:
 
 jobs:
   build-apk:
-    name: Build & Sign Pure Native Android APK
+    name: Build Universal Debug APK
     runs-on: ubuntu-latest
 
     steps:
       - name: Checkout Repository
         uses: actions/checkout@v4
+
+      - name: Set up Node.js (Build Assets)
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: 'npm'
+
+      - name: Install Dependencies & Bundle Web Assets
+        run: |
+          npm ci || npm install
+          npm run build
+          mkdir -p android/app/src/main/assets
+          cp -r dist/* android/app/src/main/assets/
 
       - name: Set up Java JDK 17
         uses: actions/setup-java@v4
@@ -37,58 +50,41 @@ jobs:
         with:
           gradle-version: '8.5'
 
-      - name: Generate Release Signing Keystore
-        run: |
-          mkdir -p android/app
-          keytool -genkeypair -v -keystore android/app/release.keystore \
-            -alias paisa_key \
-            -keyalg RSA \
-            -keysize 2048 \
-            -validity 10000 \
-            -storepass paisa123456 \
-            -keypass paisa123456 \
-            -dname "CN=PaisaLoooo, OU=Production, O=PaisaLoooo, L=NewDelhi, ST=Delhi, C=IN"
-
-      - name: Build Pure Native APKs (assembleRelease & assembleDebug)
+      - name: Build Universal Debug APK (assembleDebug ONLY)
         run: |
           cd android
-          gradle assembleRelease assembleDebug --no-daemon --stacktrace
+          chmod +x gradlew 2>/dev/null || true
+          gradle assembleDebug --no-daemon --stacktrace
           cd ..
 
-      - name: Collect Generated APKs
+      - name: Prepare Single Standalone APK
         run: |
-          mkdir -p output-apks
-          
-          # Locate release APK
-          RELEASE_APK=$(find android/app/build/outputs/apk/release -name "*.apk" 2>/dev/null | head -n 1)
-          if [ -n "$RELEASE_APK" ] && [ -f "$RELEASE_APK" ]; then
-            cp "$RELEASE_APK" output-apks/paisa-loooo-release-signed.apk
-            echo "Found Release APK: $RELEASE_APK"
-          fi
-
-          # Locate debug APK
-          DEBUG_APK=$(find android/app/build/outputs/apk/debug -name "*.apk" 2>/dev/null | head -n 1)
+          mkdir -p output-apk
+          DEBUG_APK=$(find android/app/build/outputs/apk/debug -name "*.apk" | head -n 1)
           if [ -n "$DEBUG_APK" ] && [ -f "$DEBUG_APK" ]; then
-            cp "$DEBUG_APK" output-apks/paisa-loooo-debug.apk
-            echo "Found Debug APK: $DEBUG_APK"
+            cp "$DEBUG_APK" output-apk/PaisaLoooo-debug.apk
+            echo "Successfully prepared: output-apk/PaisaLoooo-debug.apk"
+            ls -lh output-apk/
+          else
+            echo "Error: Debug APK not found!"
+            exit 1
           fi
 
-          echo "Final standalone APKs generated in output-apks/:"
-          ls -la output-apks/
-
-      - name: Upload APKs as GitHub Artifact
+      - name: Upload Single Standalone Debug APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Paisa-Loooo-Android-APKs
-          path: output-apks/*.apk
+          name: PaisaLoooo-Debug-APK
+          path: output-apk/PaisaLoooo-debug.apk
+          if-no-files-found: error
           retention-days: 30
 
-      - name: Create GitHub Release & Attach APKs (Optional on Tag)
+      - name: Create GitHub Release with Standalone APK (Optional on Tag)
         if: startsWith(github.ref, 'refs/tags/')
         uses: softprops/action-gh-release@v2
         with:
-          files: output-apks/*.apk
-          title: "Paisa Loooo Release ${{ github.ref_name }}"
+          files: output-apk/PaisaLoooo-debug.apk
+          title: "Paisa Loooo Debug Release ${{ github.ref_name }}"
           generate_release_notes: true
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
