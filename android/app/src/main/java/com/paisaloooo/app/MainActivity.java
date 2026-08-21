@@ -1,242 +1,145 @@
 package com.paisaloooo.app;
 
-import android.annotation.SuppressLint;
-import android.content.Context;
-import android.content.Intent;
-import android.graphics.Bitmap;
-import android.net.ConnectivityManager;
-import android.net.NetworkInfo;
-import android.net.Uri;
-import android.os.Build;
+import android.app.Dialog;
 import android.os.Bundle;
-import android.view.View;
-import android.webkit.ConsoleMessage;
-import android.webkit.WebChromeClient;
-import android.webkit.WebResourceError;
-import android.webkit.WebResourceRequest;
-import android.webkit.WebSettings;
-import android.webkit.WebView;
-import android.webkit.WebViewClient;
+import android.view.ViewGroup;
+import android.view.Window;
 import android.widget.Button;
+import android.widget.EditText;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
-import android.widget.ProgressBar;
+import android.widget.TextView;
 import android.widget.Toast;
-
-import androidx.activity.OnBackPressedCallback;
+import androidx.annotation.NonNull;
 import androidx.appcompat.app.AppCompatActivity;
-import androidx.swiperefreshlayout.widget.SwipeRefreshLayout;
+import androidx.fragment.app.Fragment;
+import androidx.fragment.app.FragmentTransaction;
+import com.google.android.material.bottomnavigation.BottomNavigationView;
+import com.paisaloooo.app.data.UserManager;
+import com.paisaloooo.app.fragments.EarnFragment;
+import com.paisaloooo.app.fragments.HomeFragment;
+import com.paisaloooo.app.fragments.InviteFragment;
+import com.paisaloooo.app.fragments.TopFragment;
+import com.paisaloooo.app.fragments.WithdrawFragment;
+import com.paisaloooo.app.models.User;
 
 public class MainActivity extends AppCompatActivity {
 
-    private WebView webView;
-    private ProgressBar progressBar;
-    private SwipeRefreshLayout swipeRefreshLayout;
-    private LinearLayout errorView;
-    private Button btnRetry;
+    private TextView tvTopBalance;
+    private BottomNavigationView bottomNavigationView;
+    private ImageView btnMenu;
+    private LinearLayout layoutTopBalanceChip;
 
-    // Local HTML bundled in APK assets
-    private static final String LOCAL_URL = "file:///android_asset/index.html";
+    private UserManager userManager;
+
+    private HomeFragment homeFragment;
+    private EarnFragment earnFragment;
+    private TopFragment topFragment;
+    private InviteFragment inviteFragment;
+    private WithdrawFragment withdrawFragment;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_main);
 
-        initViews();
-        setupWebView();
-        setupSwipeRefresh();
-        setupBackNavigation();
+        userManager = UserManager.getInstance(this);
 
-        loadApp();
-    }
+        tvTopBalance = findViewById(R.id.tvTopBalance);
+        bottomNavigationView = findViewById(R.id.bottom_navigation);
+        btnMenu = findViewById(R.id.btnMenu);
+        layoutTopBalanceChip = findViewById(R.id.layoutTopBalanceChip);
 
-    private void initViews() {
-        webView = findViewById(R.id.webView);
-        progressBar = findViewById(R.id.progressBar);
-        swipeRefreshLayout = findViewById(R.id.swipeRefreshLayout);
-        errorView = findViewById(R.id.errorView);
-        btnRetry = findViewById(R.id.btnRetry);
+        homeFragment = new HomeFragment();
+        earnFragment = new EarnFragment();
+        topFragment = new TopFragment();
+        inviteFragment = new InviteFragment();
+        withdrawFragment = new WithdrawFragment();
 
-        swipeRefreshLayout.setColorSchemeColors(
-                getResources().getColor(R.color.primary),
-                getResources().getColor(R.color.accent)
-        );
+        loadFragment(homeFragment);
+        updateBalanceHeader();
 
-        btnRetry.setOnClickListener(v -> {
-            errorView.setVisibility(View.GONE);
-            webView.setVisibility(View.VISIBLE);
-            loadApp();
-        });
-    }
-
-    @SuppressLint({"SetJavaScriptEnabled", "JavascriptInterface"})
-    private void setupWebView() {
-        WebSettings settings = webView.getSettings();
-        settings.setJavaScriptEnabled(true);
-        settings.setDomStorageEnabled(true);
-        settings.setDatabaseEnabled(true);
-        settings.setAllowFileAccess(true);
-        settings.setAllowContentAccess(true);
-        settings.setLoadWithOverviewMode(true);
-        settings.setUseWideViewPort(true);
-        settings.setSupportZoom(false);
-        settings.setBuiltInZoomControls(false);
-        settings.setDisplayZoomControls(false);
-        settings.setMediaPlaybackRequiresUserGesture(false);
-
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
-            settings.setMixedContentMode(WebSettings.MIXED_CONTENT_ALWAYS_ALLOW);
-        }
-
-        settings.setCacheMode(WebSettings.LOAD_DEFAULT);
-
-        // Native Java Bridge injection
-        webView.addJavascriptInterface(new WebAppInterface(this), "AndroidNative");
-
-        // WebChromeClient for smooth progress bar updates
-        webView.setWebChromeClient(new WebChromeClient() {
-            @Override
-            public void onProgressChanged(WebView view, int newProgress) {
-                if (newProgress < 100) {
-                    progressBar.setVisibility(View.VISIBLE);
-                    progressBar.setProgress(newProgress);
-                } else {
-                    progressBar.setVisibility(View.GONE);
-                    swipeRefreshLayout.setRefreshing(false);
-                }
-            }
-
-            @Override
-            public boolean onConsoleMessage(ConsoleMessage consoleMessage) {
-                return super.onConsoleMessage(consoleMessage);
-            }
-        });
-
-        // Custom WebViewClient for handling redirects & deep links (Telegram, WhatsApp, Ads)
-        webView.setWebViewClient(new WebViewClient() {
-            @Override
-            public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
-                Uri uri = request.getUrl();
-                return handleCustomUri(uri);
-            }
-
-            @Override
-            public boolean shouldOverrideUrlLoading(WebView view, String url) {
-                Uri uri = Uri.parse(url);
-                return handleCustomUri(uri);
-            }
-
-            @Override
-            public void onPageStarted(WebView view, String url, Bitmap favicon) {
-                super.onPageStarted(view, url, favicon);
-                errorView.setVisibility(View.GONE);
-            }
-
-            @Override
-            public void onPageFinished(WebView view, String url) {
-                super.onPageFinished(view, url);
-                swipeRefreshLayout.setRefreshing(false);
-            }
-
-            @Override
-            public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
-                if (request.isForMainFrame()) {
-                    if (!isNetworkAvailable()) {
-                        webView.setVisibility(View.GONE);
-                        errorView.setVisibility(View.VISIBLE);
-                    }
-                }
-            }
-        });
-    }
-
-    private boolean handleCustomUri(Uri uri) {
-        if (uri == null) return false;
-        String scheme = uri.getScheme();
-        String url = uri.toString();
-
-        // Handle Telegram, WhatsApp, Intent, Mailto, Tel
-        if ("tg".equalsIgnoreCase(scheme) || "whatsapp".equalsIgnoreCase(scheme) || "intent".equalsIgnoreCase(scheme) ||
-            "mailto".equalsIgnoreCase(scheme) || "tel".equalsIgnoreCase(scheme) || "sms".equalsIgnoreCase(scheme)) {
-            try {
-                Intent intent = new Intent(Intent.ACTION_VIEW, uri);
-                startActivity(intent);
+        bottomNavigationView.setOnItemSelectedListener(item -> {
+            int itemId = item.getItemId();
+            if (itemId == R.id.nav_home) {
+                loadFragment(homeFragment);
                 return true;
-            } catch (Exception e) {
-                Toast.makeText(this, "App not installed to handle this action", Toast.LENGTH_SHORT).show();
+            } else if (itemId == R.id.nav_earn) {
+                loadFragment(earnFragment);
+                return true;
+            } else if (itemId == R.id.nav_top) {
+                loadFragment(topFragment);
+                return true;
+            } else if (itemId == R.id.nav_invite) {
+                loadFragment(inviteFragment);
+                return true;
+            } else if (itemId == R.id.nav_withdraw) {
+                loadFragment(withdrawFragment);
                 return true;
             }
-        }
-
-        // Open external links (like Telegram Web links or External ad sponsors) in default browser
-        if (url.contains("t.me/") || url.contains("telegram.me/") || url.contains("tinyurl.com") || url.contains("abhishek-smart-ai.ai.studio")) {
-            try {
-                Intent browserIntent = new Intent(Intent.ACTION_VIEW, uri);
-                startActivity(browserIntent);
-                return true;
-            } catch (Exception ignored) {}
-        }
-
-        return false;
-    }
-
-    private void setupSwipeRefresh() {
-        swipeRefreshLayout.setOnRefreshListener(() -> {
-            if (webView != null) {
-                webView.reload();
-            }
+            return false;
         });
+
+        btnMenu.setOnClickListener(v -> showProfileDialog());
+        layoutTopBalanceChip.setOnClickListener(v -> navigateToTab(R.id.nav_withdraw));
     }
 
-    private void setupBackNavigation() {
-        getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
-            @Override
-            public void handleOnBackPressed() {
-                if (webView != null && webView.canGoBack()) {
-                    webView.goBack();
-                } else {
-                    finish();
-                }
+    public void loadFragment(Fragment fragment) {
+        FragmentTransaction transaction = getSupportFragmentManager().beginTransaction();
+        transaction.setCustomAnimations(android.R.anim.fade_in, android.R.anim.fade_out);
+        transaction.replace(R.id.fragment_container, fragment);
+        transaction.commit();
+        updateBalanceHeader();
+    }
+
+    public void navigateToTab(int navId) {
+        if (bottomNavigationView != null) {
+            bottomNavigationView.setSelectedItemId(navId);
+        }
+    }
+
+    public void updateBalanceHeader() {
+        if (userManager != null && tvTopBalance != null) {
+            User user = userManager.getUser();
+            tvTopBalance.setText("₹" + String.format("%,d", user.getBalance()));
+        }
+    }
+
+    private void showProfileDialog() {
+        Dialog dialog = new Dialog(this);
+        dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
+        dialog.setContentView(R.layout.dialog_profile);
+        if (dialog.getWindow() != null) {
+            dialog.getWindow().setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            dialog.getWindow().setBackgroundDrawableResource(android.R.color.transparent);
+        }
+
+        User user = userManager.getUser();
+        EditText etName = dialog.findViewById(R.id.etDialogName);
+        EditText etEmail = dialog.findViewById(R.id.etDialogEmail);
+        EditText etMobile = dialog.findViewById(R.id.etDialogMobile);
+        Button btnSave = dialog.findViewById(R.id.btnSaveProfile);
+        Button btnClose = dialog.findViewById(R.id.btnCloseDialog);
+
+        etName.setText(user.getFullName());
+        etEmail.setText(user.getEmail());
+        etMobile.setText(user.getMobile());
+
+        btnSave.setOnClickListener(v -> {
+            String name = etName.getText().toString().trim();
+            String email = etEmail.getText().toString().trim();
+            String mobile = etMobile.getText().toString().trim();
+            if (name.isEmpty() || email.isEmpty() || mobile.isEmpty()) {
+                Toast.makeText(this, "Please fill in all fields", Toast.LENGTH_SHORT).show();
+                return;
             }
+            userManager.updateUserProfile(name, email, mobile);
+            Toast.makeText(this, "Profile updated successfully!", Toast.LENGTH_SHORT).show();
+            dialog.dismiss();
         });
-    }
 
-    private void loadApp() {
-        errorView.setVisibility(View.GONE);
-        webView.setVisibility(View.VISIBLE);
-        webView.loadUrl(LOCAL_URL);
-    }
+        btnClose.setOnClickListener(v -> dialog.dismiss());
 
-    private boolean isNetworkAvailable() {
-        ConnectivityManager cm = (ConnectivityManager) getSystemService(Context.CONNECTIVITY_SERVICE);
-        if (cm != null) {
-            NetworkInfo activeNetwork = cm.getActiveNetworkInfo();
-            return activeNetwork != null && activeNetwork.isConnectedOrConnecting();
-        }
-        return false;
-    }
-
-    @Override
-    protected void onResume() {
-        super.onResume();
-        if (webView != null) {
-            webView.onResume();
-        }
-    }
-
-    @Override
-    protected void onPause() {
-        super.onPause();
-        if (webView != null) {
-            webView.onPause();
-        }
-    }
-
-    @Override
-    protected void onDestroy() {
-        if (webView != null) {
-            webView.destroy();
-        }
-        super.onDestroy();
+        dialog.show();
     }
 }
