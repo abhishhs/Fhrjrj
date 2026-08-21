@@ -1,0 +1,13 @@
+{
+  "appId": "com.paisaloooo.app",
+  "appName": "Paisa Loooo",
+  "webDir": "dist",
+  "bundledWebRuntime": false,
+  "server": {
+    "androidScheme": "https",
+    "cleartext": true
+  },
+  "android": {
+    "allowMixedContent": true
+  }
+}

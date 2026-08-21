@@ -1,0 +1,6 @@
+{
+  "name": "Paisa loooo",
+  "description": "Instant rewards, referral cash earnings, social tasks and live withdrawals mobile app.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

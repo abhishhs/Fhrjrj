@@ -1,0 +1,117 @@
+name: Build and Sign Android APK (Pure Java Native)
+
+on:
+  push:
+    branches:
+      - main
+      - master
+  pull_request:
+    branches:
+      - main
+      - master
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-android-apk:
+    name: Build & Sign Android APK
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Source Code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js Environment
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: 'npm'
+
+      - name: Install Frontend Dependencies
+        run: |
+          npm install --legacy-peer-deps
+
+      - name: Compile Frontend Web App
+        run: |
+          npm run build
+
+      - name: Bundle Web Assets into Android Assets Folder
+        run: |
+          mkdir -p android/app/src/main/assets/public
+          cp -r dist/* android/app/src/main/assets/public/
+          echo "Bundled web assets count:"
+          ls -la android/app/src/main/assets/public/
+
+      - name: Setup Java JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v3
+
+      - name: Build Android Debug & Release APKs
+        run: |
+          cd android
+          # Run gradle build directly
+          gradle assembleDebug assembleRelease --stacktrace
+          cd ..
+
+      - name: Sign & Prepare Release APK
+        run: |
+          mkdir -p output-apks
+
+          # 1. Generate Keystore for Release Signing
+          keytool -genkey -v -keystore release.keystore \
+            -alias paisa_key \
+            -keyalg RSA \
+            -keysize 2048 \
+            -validity 10000 \
+            -storepass paisa123456 \
+            -keypass paisa123456 \
+            -dname "CN=PaisaLoooo, OU=Production, O=PaisaLoooo, L=NewDelhi, ST=Delhi, C=IN"
+
+          # 2. Locate and Sign Release APK
+          RELEASE_SRC=$(find android/app/build/outputs/apk/release -name "*.apk" | head -n 1)
+          if [ -f "$RELEASE_SRC" ]; then
+            echo "Found release apk: $RELEASE_SRC"
+            cp "$RELEASE_SRC" output-apks/paisa-loooo-release-signed.apk
+            jarsigner -verbose -sigalg SHA256withRSA -digestalg SHA-256 \
+              -keystore release.keystore \
+              -storepass paisa123456 \
+              -keypass paisa123456 \
+              output-apks/paisa-loooo-release-signed.apk paisa_key
+          fi
+
+          # 3. Locate and Copy Debug APK
+          DEBUG_SRC=$(find android/app/build/outputs/apk/debug -name "*.apk" | head -n 1)
+          if [ -f "$DEBUG_SRC" ]; then
+            echo "Found debug apk: $DEBUG_SRC"
+            cp "$DEBUG_SRC" output-apks/paisa-loooo-debug.apk
+          fi
+
+          echo "Generated APK files in output-apks/:"
+          ls -la output-apks/
+
+      - name: Upload APKs as GitHub Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Paisa-Loooo-Android-APKs
+          path: output-apks/*.apk
+          retention-days: 30
+
+      - name: Create GitHub Release & Upload APK (on Tag or Dispatch)
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: output-apks/*.apk
+          title: "Paisa Loooo Release ${{ github.ref_name }}"
+          generate_release_notes: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
