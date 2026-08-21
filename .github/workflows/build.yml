@@ -1,4 +1,4 @@
-name: Build and Sign Android APK (Pure Java Native)
+name: Build and Sign Android APK (Native Java)
 
 on:
   push:
@@ -15,34 +15,13 @@ permissions:
   contents: write
 
 jobs:
-  build-android-apk:
+  build-apk:
     name: Build & Sign Android APK
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout Source Code
+      - name: Checkout Code
         uses: actions/checkout@v4
-
-      - name: Setup Node.js Environment
-        uses: actions/setup-node@v4
-        with:
-          node-version: 20
-          cache: 'npm'
-
-      - name: Install Frontend Dependencies
-        run: |
-          npm install --legacy-peer-deps
-
-      - name: Compile Frontend Web App
-        run: |
-          npm run build
-
-      - name: Bundle Web Assets into Android Assets Folder
-        run: |
-          mkdir -p android/app/src/main/assets/public
-          cp -r dist/* android/app/src/main/assets/public/
-          echo "Bundled web assets count:"
-          ls -la android/app/src/main/assets/public/
 
       - name: Setup Java JDK 17
         uses: actions/setup-java@v4
@@ -53,13 +32,12 @@ jobs:
       - name: Setup Android SDK
         uses: android-actions/setup-android@v3
 
-      - name: Setup Gradle
+      - name: Setup Gradle Build Environment
         uses: gradle/actions/setup-gradle@v3
 
-      - name: Build Android Debug & Release APKs
+      - name: Build Android APK with Gradle
         run: |
           cd android
-          # Run gradle build directly
           gradle assembleDebug assembleRelease --stacktrace
           cd ..
 
@@ -106,7 +84,7 @@ jobs:
           path: output-apks/*.apk
           retention-days: 30
 
-      - name: Create GitHub Release & Upload APK (on Tag or Dispatch)
+      - name: Create GitHub Release & Attach APKs
         if: startsWith(github.ref, 'refs/tags/')
         uses: softprops/action-gh-release@v2
         with:

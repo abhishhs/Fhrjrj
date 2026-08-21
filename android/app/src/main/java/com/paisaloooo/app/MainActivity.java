@@ -11,7 +11,6 @@ import android.os.Build;
 import android.os.Bundle;
 import android.view.View;
 import android.webkit.ConsoleMessage;
-import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
@@ -35,8 +34,8 @@ public class MainActivity extends AppCompatActivity {
     private LinearLayout errorView;
     private Button btnRetry;
 
-    // Bundled offline web app entry point
-    private static final String LOCAL_URL = "file:///android_asset/public/index.html";
+    // Web App URL - Points to the live server
+    private static final String APP_URL = "https://ais-pre-hyl46ztyiou7k3g43ukup4-820309945347.asia-southeast1.run.app";
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -89,7 +88,6 @@ public class MainActivity extends AppCompatActivity {
             settings.setMixedContentMode(WebSettings.MIXED_CONTENT_ALWAYS_ALLOW);
         }
 
-        // Cache mode for snappy offline & online performance
         settings.setCacheMode(WebSettings.LOAD_DEFAULT);
 
         // Native Java Bridge injection
@@ -143,17 +141,13 @@ public class MainActivity extends AppCompatActivity {
             @Override
             public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
                 if (request.isForMainFrame()) {
-                    if (!isNetworkAvailable() && !urlIsLocal(request.getUrl().toString())) {
+                    if (!isNetworkAvailable()) {
                         webView.setVisibility(View.GONE);
                         errorView.setVisibility(View.VISIBLE);
                     }
                 }
             }
         });
-    }
-
-    private boolean urlIsLocal(String url) {
-        return url != null && url.startsWith("file:///android_asset/");
     }
 
     private boolean handleCustomUri(Uri uri) {
@@ -208,7 +202,14 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void loadApp() {
-        webView.loadUrl(LOCAL_URL);
+        if (!isNetworkAvailable()) {
+            webView.setVisibility(View.GONE);
+            errorView.setVisibility(View.VISIBLE);
+        } else {
+            errorView.setVisibility(View.GONE);
+            webView.setVisibility(View.VISIBLE);
+            webView.loadUrl(APP_URL);
+        }
     }
 
     private boolean isNetworkAvailable() {
