@@ -34,8 +34,8 @@ public class MainActivity extends AppCompatActivity {
     private LinearLayout errorView;
     private Button btnRetry;
 
-    // Web App URL - Points to the live server
-    private static final String APP_URL = "https://ais-pre-hyl46ztyiou7k3g43ukup4-820309945347.asia-southeast1.run.app";
+    // Local HTML bundled in APK assets
+    private static final String LOCAL_URL = "file:///android_asset/index.html";
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -202,14 +202,9 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void loadApp() {
-        if (!isNetworkAvailable()) {
-            webView.setVisibility(View.GONE);
-            errorView.setVisibility(View.VISIBLE);
-        } else {
-            errorView.setVisibility(View.GONE);
-            webView.setVisibility(View.VISIBLE);
-            webView.loadUrl(APP_URL);
-        }
+        errorView.setVisibility(View.GONE);
+        webView.setVisibility(View.VISIBLE);
+        webView.loadUrl(LOCAL_URL);
     }
 
     private boolean isNetworkAvailable() {

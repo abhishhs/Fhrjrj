@@ -37,6 +37,18 @@ jobs:
         with:
           gradle-version: '8.5'
 
+      - name: Setup Node & Compile Web Assets (If needed)
+        run: |
+          if [ -f "package.json" ]; then
+            echo "Building latest web assets..."
+            npm install --legacy-peer-deps || true
+            npx vite build || true
+            mkdir -p android/app/src/main/assets
+            cp -r dist/* android/app/src/main/assets/ || true
+          fi
+          echo "Listing android assets directory:"
+          ls -la android/app/src/main/assets || true
+
       - name: Generate Release Signing Keystore
         run: |
           mkdir -p android/app
